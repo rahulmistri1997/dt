@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChronoFlow — Natural Language Date Parser</title>
+
+  <!-- Prevent AMD loader hijacking before any script loads -->
+  <script>
+    if (window.define) {
+      window.define = undefined;
+    }
+  </script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Fonts (Inter for clean, modern legibility) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              100: '#ede9fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              950: '#0b0a0f',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen flex flex-col font-sans antialiased selection:bg-brand-500/30 selection:text-brand-100">
+
+  <!-- Minimal Startup Bootloader Overlay -->
+  <div id="engineLoaderOverlay" class="fixed inset-0 bg-slate-950 z-[100] flex flex-col items-center justify-center p-6 transition-all duration-300">
+    <div class="max-w-sm w-full text-center">
+      <!-- Minimal Loading Indicator with correct identifier bindings -->
+      <div id="loaderIconContainer" class="inline-flex p-3 bg-slate-900 border border-slate-800 rounded-2xl mb-6 shadow-inner transition-all duration-300">
+        <i id="loaderIcon" data-lucide="loader" class="w-6 h-6 text-brand-500 animate-spin"></i>
+      </div>
+      
+      <h3 class="text-sm font-semibold text-white tracking-tight mb-1">Synchronizing ChronoFlow</h3>
+      
+      <!-- Status Text Block with Loader Dot -->
+      <div class="flex items-center justify-center gap-2 text-xs text-slate-500 font-mono mt-2">
+        <span id="loaderDot" class="w-1.5 h-1.5 rounded-full bg-brand-500 animate-pulse"></span>
+        <p id="engineStatusText" class="truncate">Loading core components...</p>
+      </div>
+      
+      <!-- Progress Line (Super thin, elegant) -->
+      <div class="w-32 bg-slate-900 h-1 rounded-full overflow-hidden mx-auto mt-4 border border-slate-800/40">
+        <div id="loaderProgressBar" class="bg-brand-500 h-full w-1/12 transition-all duration-300"></div>
+      </div>
+
+      <!-- Emergency Bypass -->
+      <button
+        id="offlineBypassBtn"
+        class="mt-6 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-lg text-xs font-medium transition-all duration-200 flex items-center justify-center gap-1.5 mx-auto hidden"
+      >
+        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+        Start Offline Mode
+      </button>
+    </div>
+  </div>
+
+  <!-- Header Banner -->
+  <header class="border-b border-slate-900 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-indigo-600 flex items-center justify-center text-white font-black text-sm tracking-tighter">
+          CF
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold text-slate-100 tracking-tight flex items-center gap-2">
+            ChronoFlow
+            <span class="text-[10px] font-mono px-1.5 py-0.2 bg-slate-900 text-slate-500 rounded border border-slate-800/80">v1.5</span>
+          </h1>
+        </div>
+      </div>
+      <div class="flex items-center">
+        <span id="systemConnectionBadge" class="flex items-center gap-1.5 bg-slate-900/60 px-2.5 py-1 rounded-full border border-slate-800/60 text-[11px] font-medium text-slate-400">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500" id="systemIndicatorDot"></span>
+          <span id="systemConnectionText" class="font-mono">Initializing...</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-grow max-w-5xl w-full mx-auto px-6 py-10 grid grid-cols-1 md:grid-cols-12 gap-10">
+
+    <!-- Left Side: Interactive Inputs -->
+    <section class="md:col-span-7 space-y-8">
+      
+      <!-- Premium Command Bar Input -->
+      <div class="space-y-3">
+        <div class="relative group">
+          <!-- Styled Input container with micro-shadowing -->
+          <div class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
+            <i data-lucide="search" class="w-5 h-5"></i>
+          </div>
+          
+          <input
+            type="text"
+            id="dateInput"
+            placeholder="Type a date description (e.g., 'tomorrow afternoon')..."
+            class="w-full bg-slate-900/40 border border-slate-800 rounded-xl pl-12 pr-12 py-3.5 text-base text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 transition-all duration-200 shadow-sm"
+            autofocus
+            autocomplete="off"
+            disabled
+          >
+          
+          <button
+            id="clearInputBtn"
+            class="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-300 rounded-md transition-colors hidden"
+            title="Clear"
+          >
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Custom Reference Panel (Collapsible) -->
+        <div class="border border-slate-900 bg-slate-900/10 rounded-xl px-4 py-3">
+          <button
+            id="toggleRefBtn"
+            class="w-full flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 transition-colors focus:outline-none"
+          >
+            <span class="flex items-center gap-1.5 font-medium">
+              <i data-lucide="settings-2" class="w-3.5 h-3.5 text-slate-500"></i>
+              Reference anchor date (defaults to "Now")
+            </span>
+            <i data-lucide="chevron-right" id="refChevron" class="w-3.5 h-3.5 transition-transform duration-200 text-slate-500"></i>
+          </button>
+
+          <div id="refContainer" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 hidden border-t border-slate-900/60 pt-3">
+            <div>
+              <label class="text-[10px] font-mono text-slate-500 block mb-1">ANCHOR TIME</label>
+              <input
+                type="datetime-local"
+                id="refDateInput"
+                class="w-full bg-slate-950 border border-slate-850 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              >
+            </div>
+            <div class="flex items-end">
+              <button
+                id="resetRefBtn"
+                class="w-full bg-slate-900/60 hover:bg-slate-900 border border-slate-850 text-slate-400 hover:text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
+              >
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                Reset to current browser time
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Suggestion chips -->
+      <div class="space-y-4">
+        <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+          Suggestions to test
+        </h3>
+
+        <div class="space-y-3 font-medium">
+          <div>
+            <span class="text-[9px] text-slate-600 uppercase tracking-wider block mb-1.5">Future Expectations</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">tomorrow afternoon</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">next Friday at 4pm</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">in exactly 3 hours</button>
+            </div>
+          </div>
+
+          <div>
+            <span class="text-[9px] text-slate-600 uppercase tracking-wider block mb-1.5">Historical Points</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">3 weeks ago</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">yesterday at 9am</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">2026-05-15 08:30</button>
+            </div>
+          </div>
+
+          <div>
+            <span class="text-[9px] text-slate-600 uppercase tracking-wider block mb-1.5">Contextual Expressions</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">this wednesday 9am</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">Christmas morning</button>
+              <button class="preset-btn px-2.5 py-1 bg-slate-900/40 hover:bg-slate-900 border border-slate-850/60 text-xs text-slate-300 rounded-lg transition-all hover:border-slate-700">end of next month</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Side: Clean parsed output readout -->
+    <section class="md:col-span-5 flex flex-col">
+      <div class="border border-slate-900 bg-slate-900/10 rounded-2xl p-6 shadow-sm flex flex-col h-full relative overflow-hidden">
+        <!-- Top aesthetic state bar -->
+        <div id="resultAccent" class="absolute top-0 left-0 right-0 h-[2px] bg-slate-800 transition-colors duration-200"></div>
+
+        <div class="flex justify-between items-center mb-6 border-b border-slate-900 pb-4">
+          <span class="text-xs font-semibold text-slate-400 flex items-center gap-2">
+            <i data-lucide="eye" class="w-3.5 h-3.5 text-brand-500"></i>
+            Output readout
+          </span>
+          <span id="statusBadge" class="text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold tracking-wider bg-slate-900 text-slate-500 border border-slate-800/80">
+            WAITING
+          </span>
+        </div>
+
+        <!-- Dynamic Output States -->
+        <div class="flex-grow flex flex-col justify-center min-h-[220px]">
+          
+          <!-- Case 1: Idle state -->
+          <div id="stateIdle" class="text-center py-6">
+            <p class="text-slate-400 text-sm font-medium">Input description empty</p>
+            <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Start typing, or select a tag suggestion to begin parsing.</p>
+          </div>
+
+          <!-- Case 2: Parse Fail state -->
+          <div id="stateInvalid" class="text-center py-6 hidden">
+            <div class="inline-flex p-2.5 bg-rose-500/5 text-rose-400 border border-rose-500/10 rounded-xl mb-3">
+              <i data-lucide="alert-circle" class="w-5 h-5"></i>
+            </div>
+            <p class="text-rose-400 text-sm font-medium">Unable to parse</p>
+            <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">The expression could not be successfully resolved into dates. Please adjust formatting.</p>
+          </div>
+
+          <!-- Case 3: Success output readout -->
+          <div id="stateSuccess" class="hidden space-y-6">
+            
+            <!-- Prime Highlight Box -->
+            <div>
+              <p class="text-[9px] uppercase font-bold tracking-wider text-slate-500 mb-1.5">Relative Expression</p>
+              <h3 class="text-2xl font-black text-white tracking-tight" id="outRelative">-</h3>
+            </div>
+
+            <!-- Absolute readout table with micro dividers -->
+            <div class="space-y-3.5 text-xs border-t border-slate-900 pt-5">
+              <!-- Calendar Date -->
+              <div class="flex justify-between items-baseline gap-4">
+                <span class="text-slate-500 font-medium">Calender Date</span>
+                <span class="text-slate-200 font-semibold text-right" id="outAbsoluteDate">-</span>
+              </div>
+
+              <!-- Structured Time -->
+              <div class="flex justify-between items-baseline gap-4">
+                <span class="text-slate-500 font-medium">Exact Time</span>
+                <span class="text-slate-300 font-mono text-right" id="outAbsoluteTime">-</span>
+              </div>
+
+              <!-- Placement contextual readout -->
+              <div class="flex justify-between items-baseline gap-4">
+                <span class="text-slate-500 font-medium">Position</span>
+                <span class="text-slate-400 text-right" id="outLocalTime">-</span>
+              </div>
+
+              <!-- Certainty Badges -->
+              <div class="pt-2 flex flex-col gap-1.5">
+                <span class="text-[9px] uppercase font-bold tracking-wider text-slate-500 block">Certainty Tags</span>
+                <div class="flex flex-wrap gap-1" id="outTags">
+                  <!-- Generated badges -->
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Copy Action Button -->
+        <div id="copyActionContainer" class="mt-6 pt-4 border-t border-slate-900 hidden">
+          <button
+            id="copyOutputBtn"
+            class="w-full bg-slate-900 hover:bg-slate-800 border border-slate-800/80 text-slate-300 hover:text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-2 group"
+          >
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-400 group-hover:scale-105 transition-transform"></i>
+            Copy Parse Information
+          </button>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Section: Activity Logger (Raycast Console style) -->
+  <section class="max-w-5xl w-full mx-auto px-6 pb-16">
+    <div class="border border-slate-900 bg-slate-900/10 rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+          <i data-lucide="terminal" class="w-3.5 h-3.5 text-slate-500 font-mono"></i>
+          Activity Log
+        </h3>
+        <button
+          id="clearHistoryBtn"
+          class="text-[10px] text-slate-500 hover:text-slate-300 flex items-center gap-1 focus:outline-none hidden"
+        >
+          <i data-lucide="trash" class="w-3 h-3"></i>
+          Clear Logs
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-slate-900 text-slate-500 font-mono text-[10px]">
+              <th class="py-2.5 px-3">INPUT PHRASE</th>
+              <th class="py-2.5 px-3">RELATIVE VALUE</th>
+              <th class="py-2.5 px-3">PARSED DATE</th>
+              <th class="py-2.5 px-3 text-right">METRIC</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-900 text-slate-400">
+            <tr id="historyEmptyRow">
+              <td colspan="4" class="py-8 text-center text-slate-600 italic">No temporal expressions parsed in this session yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="mt-auto border-t border-slate-900 py-6 bg-slate-950">
+    <div class="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-600 space-y-3 sm:space-y-0">
+      <div class="flex items-center space-x-1.5">
+        <span>Powered by</span>
+        <a href="https://github.com/wanasit/chrono" target="_blank" class="hover:text-brand-500 font-medium underline decoration-slate-800 underline-offset-2 transition-colors">Chrono-node</a>
+        <span>&</span>
+        <a href="https://day.js.org/" target="_blank" class="hover:text-brand-500 font-medium underline decoration-slate-800 underline-offset-2 transition-colors">Day.js</a>
+      </div>
+      <div>
+        Clean, static, secure client-side computing.
+      </div>
+    </div>
+  </footer>
+
+  <!-- Core Initialization and Script logic -->
+  <script>
+    // System state tracker
+    let engineMode = "loading"; // "loading", "ready", "offline"
+
+    // DOM Elements
+    const dateInput = document.getElementById('dateInput');
+    const clearInputBtn = document.getElementById('clearInputBtn');
+
+    // Reference Date Elements
+    const toggleRefBtn = document.getElementById('toggleRefBtn');
+    const refChevron = document.getElementById('refChevron');
+    const refContainer = document.getElementById('refContainer');
+    const refDateInput = document.getElementById('refDateInput');
+    const resetRefBtn = document.getElementById('resetRefBtn');
+
+    // UI State Elements
+    const statusBadge = document.getElementById('statusBadge');
+    const resultAccent = document.getElementById('resultAccent');
+    const stateIdle = document.getElementById('stateIdle');
+    const stateInvalid = document.getElementById('stateInvalid');
+    const stateSuccess = document.getElementById('stateSuccess');
+    const copyActionContainer = document.getElementById('copyActionContainer');
+
+    // Loader Elements (Fixed to resolve Null Reference Exceptions)
+    const engineLoaderOverlay = document.getElementById('engineLoaderOverlay');
+    const loaderProgressBar = document.getElementById('loaderProgressBar');
+    const engineStatusText = document.getElementById('engineStatusText');
+    const loaderIcon = document.getElementById('loaderIcon');
+    const loaderIconContainer = document.getElementById('loaderIconContainer');
+    const loaderDot = document.getElementById('loaderDot');
+    const offlineBypassBtn = document.getElementById('offlineBypassBtn');
+
+    // System Badge Header
+    const systemConnectionBadge = document.getElementById('systemConnectionBadge');
+    const systemIndicatorDot = document.getElementById('systemIndicatorDot');
+    const systemConnectionText = document.getElementById('systemConnectionText');
+
+    // Output Elements
+    const outRelative = document.getElementById('outRelative');
+    const outAbsoluteDate = document.getElementById('outAbsoluteDate');
+    const outAbsoluteTime = document.getElementById('outAbsoluteTime');
+    const outLocalTime = document.getElementById('outLocalTime');
+    const outTags = document.getElementById('outTags');
+    const copyOutputBtn = document.getElementById('copyOutputBtn');
+
+    // Preset elements
+    const presetButtons = document.querySelectorAll('.preset-btn');
+
+    // History elements
+    const historyTableBody = document.getElementById('historyTableBody');
+    const historyEmptyRow = document.getElementById('historyEmptyRow');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+    // App State Store
+    let historyLog = [];
+    let isRefContainerOpen = false;
+
+    // Helper: Format Dates Localized
+    function getLocalDateTimeString(date) {
+      const offset = date.getTimezoneOffset();
+      const localDate = new Date(date.getTime() - (offset * 60 * 1000));
+      return localDate.toISOString().slice(0, 16);
+    }
+
+    const defaultRefDate = new Date();
+    refDateInput.value = getLocalDateTimeString(defaultRefDate);
+
+    // Initial Lucide Render
+    lucide.createIcons();
+
+    // UPDATE PROGRESS BAR STATE (Fully guarded against Null errors)
+    function updateBootProgress(percent, statusText, state = "info") {
+      if (loaderProgressBar) {
+        loaderProgressBar.style.width = `${percent}%`;
+      }
+      if (engineStatusText) {
+        engineStatusText.textContent = statusText;
+      }
+
+      if (state === "error") {
+        if (loaderIconContainer) {
+          loaderIconContainer.className = "inline-flex p-3 bg-rose-500/10 text-rose-500 rounded-xl mb-4 border border-rose-500/20";
+        }
+        if (loaderIcon) {
+          loaderIcon.setAttribute('data-lucide', 'alert-triangle');
+          loaderIcon.classList.remove('animate-spin');
+        }
+        if (loaderDot) {
+          loaderDot.className = "w-1.5 h-1.5 rounded-full bg-rose-500";
+        }
+        if (offlineBypassBtn) {
+          offlineBypassBtn.classList.remove('hidden');
+        }
+        lucide.createIcons();
+      } else if (state === "success") {
+        if (loaderIconContainer) {
+          loaderIconContainer.className = "inline-flex p-3 bg-emerald-500/10 text-emerald-500 rounded-xl mb-4 border border-emerald-500/20 animate-none";
+        }
+        if (loaderIcon) {
+          loaderIcon.setAttribute('data-lucide', 'check-circle-2');
+          loaderIcon.classList.remove('animate-spin');
+        }
+        if (loaderDot) {
+          loaderDot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-none";
+        }
+        lucide.createIcons();
+      }
+    }
+
+    // MULTI-PROVIDER DYNAMIC ESM LOADER
+    async function loadDayjs() {
+      const sources = [
+        { core: "https://esm.sh/dayjs@1.11.10", plugin: "https://esm.sh/dayjs@1.11.10/plugin/relativeTime" },
+        { core: "https://unpkg.com/dayjs@1.11.10?module", plugin: "https://unpkg.com/dayjs@1.11.10/plugin/relativeTime?module" },
+        { core: "https://cdn.skypack.dev/dayjs@1.11.10", plugin: "https://cdn.skypack.dev/dayjs@1.11.10/plugin/relativeTime" }
+      ];
+
+      for (const src of sources) {
+        try {
+          const coreMod = await import(src.core);
+          const pluginMod = await import(src.plugin);
+
+          const dayjsObj = coreMod.default || coreMod;
+          const relativeTimeObj = pluginMod.default || pluginMod;
+
+          if (typeof dayjsObj === 'function') {
+            window.dayjs = dayjsObj;
+            window.dayjs.extend(relativeTimeObj);
+            return true;
+          }
+        } catch (e) {
+          console.warn(`Day.js mirror failed: ${src.core}. Recalibrating...`, e);
+        }
+      }
+      return false;
+    }
+
+    async function loadChrono() {
+      const sources = [
+        "https://esm.sh/chrono-node@2.9.1",
+        "https://cdn.jsdelivr.net/npm/chrono-node@2.9.1/dist/esm/index.js",
+        "https://unpkg.com/chrono-node@2.9.1/dist/esm/index.js",
+      ];
+
+      for (const src of sources) {
+        try {
+          const mod = await import(src);
+          const chronoObj = mod.default || mod;
+
+          if (chronoObj && (typeof chronoObj.parse === 'function')) {
+            window.chrono = chronoObj;
+            return true;
+          } else if (mod && (typeof mod.parse === 'function')) {
+            window.chrono = mod;
+            return true;
+          }
+        } catch (e) {
+          console.warn(`Chrono-node mirror failed: ${src}. Recalibrating...`, e);
+        }
+      }
+      return false;
+    }
+
+    // MAIN SYSTEM ORCHESTRATOR
+    async function bootSystem() {
+      try {
+        updateBootProgress(20, "Detecting environments...");
+
+        if (window.define) {
+          window.define = undefined;
+        }
+
+        // 1. Loading DayJS Core & Plugins
+        updateBootProgress(55, "Loading Day.js formatting...");
+        const dayjsLoaded = await loadDayjs();
+        if (!dayjsLoaded) {
+          throw new Error("Day.js mirrors unreachable.");
+        }
+
+        // 2. Loading Chrono NLP Engine
+        updateBootProgress(85, "Compiling parser engine...");
+        const chronoLoaded = await loadChrono();
+        if (!chronoLoaded) {
+          throw new Error("Chrono-node mirrors unreachable.");
+        }
+
+        // Fully loaded & verified
+        engineMode = "ready";
+        updateBootProgress(100, "Initialization complete!", "success");
+
+        // Update Connection Header Badges
+        if (systemIndicatorDot) {
+          systemIndicatorDot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse";
+        }
+        if (systemConnectionText) {
+          systemConnectionText.textContent = "CONNECTED";
+        }
+        if (dateInput) {
+          dateInput.disabled = false;
+        }
+
+        // Animate Loader Fadeout
+        setTimeout(() => {
+          if (engineLoaderOverlay) {
+            engineLoaderOverlay.classList.add('opacity-0', 'pointer-events-none');
+          }
+          parseAndRender();
+        }, 600);
+
+      } catch (err) {
+        console.error("Bootloader Error:", err);
+        engineMode = "error";
+        updateBootProgress(100, `Boot error: Network error.`, "error");
+      }
+    }
+
+    // OFFLINE NATIVE BACKUP SYSTEM
+    if (offlineBypassBtn) {
+      offlineBypassBtn.addEventListener('click', () => {
+        engineMode = "offline";
+
+        if (typeof dayjs === 'undefined') {
+          window.dayjs = function(input) {
+            const d = input ? new Date(input) : new Date();
+            return {
+              format: (f) => d.toLocaleString(),
+              fromNow: () => "parsed natively (offline fallback)",
+              from: () => "parsed natively (offline fallback)"
+            };
+          };
+        }
+
+        window.chrono = {
+          parse: function(text) {
+            const timestamp = Date.parse(text);
+            if (isNaN(timestamp)) return [];
+            return [{
+              date: () => new Date(timestamp),
+              text: text,
+              start: { isCertain: () => false }
+            }];
+          }
+        };
+
+        if (systemIndicatorDot) {
+          systemIndicatorDot.className = "w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse";
+        }
+        if (systemConnectionText) {
+          systemConnectionText.textContent = "OFFLINE fallback";
+        }
+        if (dateInput) {
+          dateInput.disabled = false;
+        }
+
+        if (engineLoaderOverlay) {
+          engineLoaderOverlay.classList.add('opacity-0', 'pointer-events-none');
+        }
+        parseAndRender();
+      });
+    }
+
+    // Fire up initialization sequence
+    bootSystem();
+
+
+    // COLLAPSIBLE ADVANCED ANCHOR PANEL
+    if (toggleRefBtn) {
+      toggleRefBtn.addEventListener('click', () => {
+        isRefContainerOpen = !isRefContainerOpen;
+        if (isRefContainerOpen) {
+          if (refContainer) refContainer.classList.remove('hidden');
+          if (refChevron) refChevron.classList.add('rotate-90');
+        } else {
+          if (refContainer) refContainer.classList.add('hidden');
+          if (refChevron) refChevron.classList.remove('rotate-90');
+        }
+      });
+    }
+
+    // Reset Reference Date
+    if (resetRefBtn) {
+      resetRefBtn.addEventListener('click', () => {
+        if (refDateInput) {
+          refDateInput.value = getLocalDateTimeString(new Date());
+        }
+        parseAndRender();
+      });
+    }
+
+    // Clear Text Input
+    if (clearInputBtn) {
+      clearInputBtn.addEventListener('click', () => {
+        if (dateInput) {
+          dateInput.value = '';
+        }
+        clearInputBtn.classList.add('hidden');
+        parseAndRender();
+      });
+    }
+
+    // Listeners for dynamic inputs
+    if (dateInput) {
+      dateInput.addEventListener('input', () => {
+        if (clearInputBtn) {
+          if (dateInput.value.length > 0) {
+            clearInputBtn.classList.remove('hidden');
+          } else {
+            clearInputBtn.classList.add('hidden');
+          }
+        }
+        parseAndRender();
+      });
+    }
+
+    if (refDateInput) {
+      refDateInput.addEventListener('input', () => {
+        parseAndRender();
+      });
+    }
+
+    // Preset click bindings
+    presetButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (dateInput) {
+          dateInput.value = btn.textContent;
+        }
+        if (clearInputBtn) {
+          clearInputBtn.classList.remove('hidden');
+        }
+        parseAndRender();
+        
+        // Dynamic interaction feedback
+        btn.classList.add('scale-95');
+        setTimeout(() => btn.classList.remove('scale-95'), 100);
+      });
+    });
+
+    // Copy Results Action
+    if (copyOutputBtn) {
+      copyOutputBtn.addEventListener('click', () => {
+        const textToCopy = `Input: "${dateInput ? dateInput.value : ''}"\nRelative: ${outRelative ? outRelative.textContent : ''}\nAbsolute: ${outAbsoluteDate ? outAbsoluteDate.textContent : ''} @ ${outAbsoluteTime ? outAbsoluteTime.textContent : ''}`;
+
+        const tempTextArea = document.createElement('textarea');
+        tempTextArea.value = textToCopy;
+        document.body.appendChild(tempTextArea);
+        tempTextArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextArea);
+
+        // Flash Success state on copy button
+        const oldHtml = copyOutputBtn.innerHTML;
+        copyOutputBtn.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i> Copied successfully`;
+        copyOutputBtn.classList.add('bg-emerald-950/20', 'border-emerald-500/20', 'text-emerald-300');
+        lucide.createIcons();
+
+        setTimeout(() => {
+          copyOutputBtn.innerHTML = oldHtml;
+          copyOutputBtn.classList.remove('bg-emerald-950/20', 'border-emerald-500/20', 'text-emerald-300');
+          lucide.createIcons();
+        }, 1500);
+      });
+    }
+
+    // Core Logic: Parse and Render
+    let parseDebounceTimeout;
+    function parseAndRender() {
+      if (!dateInput) return;
+      clearTimeout(parseDebounceTimeout);
+      const text = dateInput.value.trim();
+
+      // Show/hide states
+      if (!text) {
+        setUIState('idle');
+        return;
+      }
+
+      // Check if chrono is fully loaded safely
+      if (typeof chrono === 'undefined' || !chrono) {
+        if (statusBadge) {
+          statusBadge.textContent = 'MOCK LOAD';
+          statusBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold bg-amber-950/40 text-amber-400 border border-amber-800/60';
+        }
+        if (resultAccent) {
+          resultAccent.className = 'absolute top-0 left-0 right-0 h-[2px] bg-amber-500';
+        }
+        return;
+      }
+
+      // Read current input context ref
+      const anchorValue = refDateInput ? refDateInput.value : '';
+      const refDate = anchorValue ? new Date(anchorValue) : new Date();
+
+      // Parse with Chrono (using custom reference dates)
+      const parsedResults = chrono.parse(text, refDate, { forwardDate: false });
+
+      if (parsedResults.length === 0) {
+        setUIState('invalid');
+        return;
+      }
+
+      // Extract details of the first parsed element
+      const result = parsedResults[0];
+      const parsedDate = result.date();
+
+      // Compute times using Day.js
+      const dayjsParsed = dayjs(parsedDate);
+      const dayjsAnchor = dayjs(refDate);
+
+      // Calculate from custom reference date
+      let relativeString = "";
+      if (engineMode === "offline") {
+        const diffMs = parsedDate.getTime() - refDate.getTime();
+        const diffHrs = Math.round(diffMs / (1000 * 60 * 60));
+        relativeString = diffHrs >= 0 ? `in ${diffHrs} hours` : `${Math.abs(diffHrs)} hours ago`;
+      } else {
+        relativeString = dayjsParsed.from(dayjsAnchor);
+      }
+
+      // Populate UI values
+      if (outRelative) {
+        outRelative.textContent = relativeString;
+      }
+
+      if (engineMode === "offline") {
+        if (outAbsoluteDate) outAbsoluteDate.textContent = parsedDate.toDateString();
+        if (outAbsoluteTime) outAbsoluteTime.textContent = parsedDate.toTimeString();
+        if (outLocalTime) outLocalTime.textContent = "Offline backup parser activated.";
+      } else {
+        if (outAbsoluteDate) outAbsoluteDate.textContent = dayjsParsed.format('dddd, MMMM D, YYYY');
+        if (outAbsoluteTime) outAbsoluteTime.textContent = dayjsParsed.format('h:mm:ss A (Z [UTC])');
+
+        // Render details about offset
+        const durationSeconds = Math.round((parsedDate.getTime() - refDate.getTime()) / 1000);
+        const absSeconds = Math.abs(durationSeconds);
+        let directionText = durationSeconds >= 0 ? "into the future" : "in the past";
+        if (absSeconds < 2) directionText = "synchronous/now";
+        if (outLocalTime) outLocalTime.textContent = `${directionText} from anchor.`;
+      }
+
+      // Set Badge details based on chronos specificity
+      renderTags(result);
+
+      // Render Active Success Panels
+      setUIState('success', relativeString.includes('ago') ? 'past' : 'future');
+
+      // Logging parsed entries to the Session log history
+      parseDebounceTimeout = setTimeout(() => {
+        const readableAbs = (engineMode === "offline") ? parsedDate.toISOString() : dayjsParsed.format('YYYY-MM-DD HH:mm:ss');
+        addHistoryRow(text, relativeString, readableAbs, true);
+      }, 1200);
+    }
+
+    // Dynamic Tags/Badges based on parsing confidence
+    function renderTags(chronoObj) {
+      if (!outTags) return;
+      outTags.innerHTML = '';
+
+      const componentTypes = [];
+      const startComponents = chronoObj.start;
+
+      if (engineMode === "offline") {
+        componentTypes.push({ name: 'Native Fallback', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20' });
+      } else if (startComponents) {
+        if (startComponents.isCertain && startComponents.isCertain('day')) componentTypes.push({ name: 'Day Known', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/15' });
+        if (startComponents.isCertain && startComponents.isCertain('hour')) componentTypes.push({ name: 'Hour Certain', color: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/15' });
+        if (startComponents.isCertain && startComponents.isCertain('minute')) componentTypes.push({ name: 'Exact Minute', color: 'bg-teal-500/10 text-teal-400 border-teal-500/15' });
+        if (startComponents.isCertain && startComponents.isCertain('weekday')) componentTypes.push({ name: 'Weekday Inferred', color: 'bg-amber-500/10 text-amber-400 border-amber-500/15' });
+      }
+
+      const phraseText = chronoObj.text || (dateInput ? dateInput.value : '');
+      componentTypes.push({ name: `Parsed: "${phraseText}"`, color: 'bg-slate-900 text-slate-400 border-slate-800' });
+
+      componentTypes.forEach(badge => {
+        const span = document.createElement('span');
+        span.className = `text-[9px] px-2 py-0.5 rounded border font-mono ${badge.color}`;
+        span.textContent = badge.name;
+        outTags.appendChild(span);
+      });
+    }
+
+    // Set UI State helper
+    function setUIState(state, direction = 'future') {
+      if (stateIdle) stateIdle.classList.add('hidden');
+      if (stateInvalid) stateInvalid.classList.add('hidden');
+      if (stateSuccess) stateSuccess.classList.add('hidden');
+      if (copyActionContainer) copyActionContainer.classList.add('hidden');
+
+      if (state === 'idle') {
+        if (stateIdle) stateIdle.classList.remove('hidden');
+        if (statusBadge) {
+          statusBadge.textContent = 'WAITING';
+          statusBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold bg-slate-900 text-slate-500 border border-slate-800/80';
+        }
+        if (resultAccent) {
+          resultAccent.className = 'absolute top-0 left-0 right-0 h-[2px] bg-slate-800';
+        }
+      } else if (state === 'invalid') {
+        if (stateInvalid) stateInvalid.classList.remove('hidden');
+        if (statusBadge) {
+          statusBadge.textContent = 'UNRECOGNIZED';
+          statusBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold bg-rose-950/40 text-rose-400 border border-rose-800/60';
+        }
+        if (resultAccent) {
+          resultAccent.className = 'absolute top-0 left-0 right-0 h-[2px] bg-rose-500';
+        }
+      } else if (state === 'success') {
+        if (stateSuccess) stateSuccess.classList.remove('hidden');
+        if (copyActionContainer) copyActionContainer.classList.remove('hidden');
+        if (statusBadge) {
+          statusBadge.textContent = 'RESOLVED';
+          if (direction === 'past') {
+            statusBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold bg-amber-950/40 text-amber-400 border border-amber-800/60';
+          } else {
+            statusBadge.className = 'text-[9px] px-2 py-0.5 rounded-full font-mono font-semibold bg-brand-950/40 text-brand-400 border border-brand-800/60';
+          }
+        }
+        if (resultAccent) {
+          if (direction === 'past') {
+            resultAccent.className = 'absolute top-0 left-0 right-0 h-[2px] bg-amber-500';
+          } else {
+            resultAccent.className = 'absolute top-0 left-0 right-0 h-[2px] bg-brand-500';
+          }
+        }
+      }
+    }
+
+    // Add elements to Logging Table
+    function addHistoryRow(inputText, relative, absolute, isValid) {
+      if (historyLog.length > 0 && historyLog[0].text === inputText) {
+        return;
+      }
+
+      historyLog.unshift({ text: inputText, rel: relative, abs: absolute });
+
+      if (historyLog.length > 5) {
+        historyLog.pop();
+      }
+
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (!historyTableBody) return;
+      
+      if (historyLog.length > 0) {
+        if (historyEmptyRow) historyEmptyRow.classList.add('hidden');
+        if (clearHistoryBtn) clearHistoryBtn.classList.remove('hidden');
+      } else {
+        if (historyEmptyRow) historyEmptyRow.classList.remove('hidden');
+        if (clearHistoryBtn) clearHistoryBtn.classList.add('hidden');
+      }
+
+      const existingRows = historyTableBody.querySelectorAll('.dynamic-history-row');
+      existingRows.forEach(row => row.remove());
+
+      historyLog.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-slate-900/60 hover:bg-slate-900/10 transition-colors dynamic-history-row font-mono text-[11px] text-slate-400';
+        tr.innerHTML = `
+          <td class="py-3 px-3 font-medium text-slate-300 truncate max-w-[200px]" title="${item.text}">${item.text}</td>
+          <td class="py-3 px-3 text-brand-400 font-semibold">${item.rel}</td>
+          <td class="py-3 px-3 text-slate-500">${item.abs}</td>
+          <td class="py-3 px-3 text-right">
+            <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] bg-emerald-500/5 text-emerald-400 border border-emerald-500/10">
+              OK
+            </span>
+          </td>
+        `;
+        historyTableBody.appendChild(tr);
+      });
+    }
+
+    // Clear History Action
+    if (clearHistoryBtn) {
+      clearHistoryBtn.addEventListener('click', () => {
+        historyLog = [];
+        renderHistory();
+      });
+    }
+
+  </script>
+</body>
+</html>
